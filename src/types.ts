@@ -6,3 +6,12 @@ export interface AIExtractedProfile {
     nationalities: string[];
     countriesOfResidence: string[];
 }
+
+export interface PartialExtractedProfile {
+    name?: string;
+    emails?: string[];
+    phoneNumbers?: string[];
+    dateOfBirth?: string;
+    nationalities?: string[];
+    countriesOfResidence?: string[];
+}

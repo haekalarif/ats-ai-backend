@@ -21,13 +21,18 @@ app.post("/api/client-log", (req, res) => {
 
 app.post("/api/extract-profile", async (req, res) => {
     try {
-        const { text } = req.body;
+        const { text, url, title, structuredData } = req.body;
 
         if (!text) {
             console.warn("[extract-profile] Request rejected: missing page text");
             return res.status(400).json({ error: "text is required" });
         }
-        const result: AIExtractedProfile = await aiService.extractProfile(text);
+        const result: AIExtractedProfile = await aiService.extractProfile({
+            text,
+            url,
+            title,
+            structuredData
+        });
 
         res.status(200).json({ message: "Profile extracted successfully", data: result });
 
