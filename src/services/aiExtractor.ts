@@ -1,28 +1,16 @@
 import { AIExtractedProfile } from "../types";
 
+type AIProvider = "openai" | "openrouter";
+
 export class AIExtractorService {
     private apiKey: string;
     private model: string;
+    private provider: AIProvider;
 
-    constructor(apiKey?: string) {
-        const resolvedApiKey = (
-            apiKey ||
-            process.env.OPENROUTER_API_KEY ||
-            process.env.OPENAI_API_KEY ||
-            ""
-        ).trim();
-
-        if (!resolvedApiKey) {
-            throw new Error(
-                "Missing API key. Set OPENROUTER_API_KEY or OPENAI_API_KEY in ats-ai-backend/.env."
-            );
-        }
-
-        this.apiKey = resolvedApiKey;
-        this.model = (
-            process.env.OPENROUTER_MODEL ||
-            "openrouter/free"
-        ).trim();
+    constructor() {
+        this.provider = resolveProvider();
+        this.apiKey = resolveApiKey(this.provider);
+        this.model = resolveModel(this.provider);
     }
 
     async extractProfile(text: string): Promise<AIExtractedProfile> {
@@ -58,31 +46,15 @@ export class AIExtractorService {
                 -----------------
         `;
 
-        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        const response = await fetch(getApiUrl(this.provider), {
             method: "POST",
-            headers: {
-                Authorization: `Bearer ${this.apiKey}`,
-                "Content-Type": "application/json",
-                "HTTP-Referer": "http://localhost:3000",
-                "X-OpenRouter-Title": "ATS AI Backend"
-            },
-            body: JSON.stringify({
-                model: this.model,
-                response_format: {
-                    type: "json_object"
-                },
-                messages: [
-                    {
-                        role: "user",
-                        content: prompt
-                    }
-                ]
-            })
+            headers: buildHeaders(this.provider, this.apiKey),
+            body: JSON.stringify(buildRequestBody(this.model, prompt))
         });
 
         if (!response.ok) {
             const errorText = await response.text();
-            throw new Error(`OpenRouter request failed (${response.status}): ${errorText}`);
+            throw new Error(`${this.provider} request failed (${response.status}): ${errorText}`);
         }
 
         const completion = await response.json() as {
@@ -119,4 +91,81 @@ function stripCodeFence(content: string): string {
         .replace(/^```\s*/i, "")
         .replace(/\s*```$/, "")
         .trim();
+}
+
+function resolveProvider(): AIProvider {
+    const provider = (process.env.AI_PROVIDER || "openrouter").trim().toLowerCase();
+
+    if (provider === "openai" || provider === "openrouter") {
+        return provider;
+    }
+
+    throw new Error("Invalid AI_PROVIDER. Use 'openrouter' or 'openai'.");
+}
+
+function resolveApiKey(provider: AIProvider): string {
+    const apiKey = (
+        provider === "openai"
+            ? process.env.OPENAI_API_KEY || ""
+            : process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY || ""
+    ).trim();
+
+    if (!apiKey) {
+        if (provider === "openai") {
+            throw new Error("Missing OPENAI_API_KEY in ats-ai-backend/.env.");
+        }
+
+        throw new Error("Missing OPENROUTER_API_KEY or OPENAI_API_KEY in ats-ai-backend/.env.");
+    }
+
+    return apiKey;
+}
+
+function resolveModel(provider: AIProvider): string {
+    const model = (
+        provider === "openai"
+            ? process.env.OPENAI_MODEL || "gpt-4o-mini"
+            : process.env.OPENROUTER_MODEL || "openrouter/free"
+    ).trim();
+
+    if (!model) {
+        throw new Error(`Missing model configuration for provider '${provider}'.`);
+    }
+
+    return model;
+}
+
+function getApiUrl(provider: AIProvider): string {
+    return provider === "openai"
+        ? "https://api.openai.com/v1/chat/completions"
+        : "https://openrouter.ai/api/v1/chat/completions";
+}
+
+function buildHeaders(provider: AIProvider, apiKey: string): Record<string, string> {
+    const headers: Record<string, string> = {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+    };
+
+    if (provider === "openrouter") {
+        headers["HTTP-Referer"] = "http://localhost:3000";
+        headers["X-OpenRouter-Title"] = "ATS AI Backend";
+    }
+
+    return headers;
+}
+
+function buildRequestBody(model: string, prompt: string) {
+    return {
+        model,
+        response_format: {
+            type: "json_object"
+        },
+        messages: [
+            {
+                role: "user",
+                content: prompt
+            }
+        ]
+    };
 }

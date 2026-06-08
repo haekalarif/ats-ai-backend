@@ -10,19 +10,7 @@ const app = express();
 
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
-const configuredApiKey = (
-    process.env.OPENROUTER_API_KEY ||
-    process.env.OPENAI_API_KEY ||
-    ""
-).trim();
-
-if (!configuredApiKey) {
-    throw new Error(
-        "Missing API key. Set OPENROUTER_API_KEY or OPENAI_API_KEY in ats-ai-backend/.env."
-    );
-}
-
-const aiService = new AIExtractorService(configuredApiKey);
+const aiService = new AIExtractorService();
 
 app.post("/api/client-log", (req, res) => {
     const { level = "info", message = "Client event", context = {} } = req.body ?? {};
